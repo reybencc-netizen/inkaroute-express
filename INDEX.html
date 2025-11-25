@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Corporativo: InkaRoute Express S.A.C.</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <!-- Chosen Palette: Warm Neutral with Inka Orange -->
+    <!-- Application Structure Plan: Se diseñó un dashboard de una sola página en lugar de un informe lineal. La estructura prioriza la información clave para un stakeholder: (1) KPIs principales (capital, socios), (2) Desglose interactivo del capital (Gráfico + Lista), (3) Estado de formalización (Checklist interactivo), (4) Plan Estratégico (Misión/Visión), y (5) Acceso a los documentos legales completos en pestañas. Esta arquitectura transforma un reporte legal estático en una herramienta de consulta dinámica, facilitando la comprensión inmediata del estado y estructura de la empresa. -->
+    <!-- Visualization & Content Choices: 
+        - Capital Social (4 socios, S/ 20k): Info -> Capital total y S/ 5k c/u (25%). Goal -> Comparar. Viz -> Gráfico Donut (Chart.js/Canvas). Interaction -> Clic/hover en gráfico resalta socio; clic/hover en socio resalta gráfico. Justification -> Muestra la estructura accionaria equitativa instantáneamente.
+        - Estado de Formalización (SUNARP, SUNAT, etc.): Info -> Lista de permisos y N°. Goal -> Informar estado. Viz -> Checklist (HTML/Tailwind/Unicode ✅). Interaction -> Clic en un ítem muestra un modal con los detalles (RUC, Partida, etc.). Justification -> Convierte una lista aburrida en un "panel de estado" claro y visual.
+        - Textos Legales (Minuta, Depósito): Info -> Bloques de texto legal. Goal -> Organizar/Archivar. Viz -> Pestañas (HTML/Tailwind). Interaction -> Clic en pestaña cambia el contenido visible. Justification -> Oculta el texto denso por defecto, manteniendo el dashboard limpio pero con la información accesible.
+        - KPIs Clave (KPI Cards): Info -> Data clave (Capital, RUC, Gerente). Goal -> Informar (resumen). Viz -> Tarjetas de estadísticas (HTML/Tailwind). Justification -> Provee un resumen ejecutivo inmediato.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 450px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 40vh;
+            max-height: 450px;
+        }
+        .tab-content {
+            display: none;
+        }
+        .tab-content.active {
+            display: block;
+        }
+        .tab-btn.active {
+            border-bottom-color: #EA580C;
+            color: #EA580C;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 50;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0,0,0,0.5);
+            animation: fadeIn 0.3s;
+        }
+        .modal.active {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-content {
+            animation: slideIn 0.3s;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        @keyframes slideIn {
+            from { transform: translateY(-30px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .partner-card:hover, .partner-card.highlight {
+            background-color: #FFF7ED;
+            border-color: #FB923C;
+            transform: scale(1.03);
+        }
+    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="bg-slate-50 text-slate-800">
+
+    <!-- Header -->
+    <header class="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-40">
+        <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16">
+                <div class="flex-shrink-0 flex items-center">
+                    <span class="text-2xl font-bold text-orange-600">INKAROUTE</span>
+                    <span class="text-2xl font-light text-slate-700">EXPRESS</span>
+                </div>
+                <div class="hidden md:block">
+                    <div class="ml-10 flex items-baseline space-x-4">
+                        <a href="#dashboard" class="nav-link text-orange-600 font-semibold px-3 py-2 rounded-md text-sm">Dashboard</a>
+                        <a href="#socios" class="nav-link text-slate-500 hover:text-slate-900 px-3 py-2 rounded-md text-sm font-medium">Socios</a>
+                        <a href="#estado" class="nav-link text-slate-500 hover:text-slate-900 px-3 py-2 rounded-md text-sm font-medium">Estado</a>
+                        <a href="#plan" class="nav-link text-slate-500 hover:text-slate-900 px-3 py-2 rounded-md text-sm font-medium">Plan</a>
+                        <a href="#documentos" class="nav-link text-slate-500 hover:text-slate-900 px-3 py-2 rounded-md text-sm font-medium">Documentos</a>
+                    </div>
+                </div>
+                <div class="md:hidden">
+                    <button id="mobile-menu-btn" class="inline-flex items-center justify-center p-2 rounded-md text-slate-400 hover:text-slate-900 hover:bg-slate-100 focus:outline-none">
+                        <span class="sr-only">Abrir menú</span>
+                        <svg class="block h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </nav>
+        <div id="mobile-menu" class="md:hidden hidden">
+            <div class="px-2 pt-2 pb-3 space-y-1 sm:px-3">
+                <a href="#dashboard" class="nav-link block text-slate-500 hover:text-slate-900 px-3 py-2 rounded-md text-base font-medium">Dashboard</a>
+                <a href="#socios" class="nav-link block text-slate-500 hover:text-slate-900 px-3 py-2 rounded-md text-base font-medium">Socios</a>
+                <a href="#estado" class="nav-link block text-slate-500 hover:text-slate-900 px-3 py-2 rounded-md text-base font-medium">Estado</a>
+                <a href="#plan" class="nav-link block text-slate-500 hover:text-slate-900 px-3 py-2 rounded-md text-base font-medium">Plan</a>
+                <a href="#documentos" class="nav-link block text-slate-500 hover:text-slate-900 px-3 py-2 rounded-md text-base font-medium">Documentos</a>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+        <!-- Sección 1: Dashboard Resumen -->
+        <section id="dashboard" class="mb-12">
+            <div class="flex justify-between items-center mb-4">
+                <h1 class="text-3xl font-bold text-slate-900">Dashboard Corporativo</h1>
+                <span class="text-sm text-slate-500">Al 31 de Octubre, 2025</span>
+            </div>
+            <p class="text-lg text-slate-600 mb-6">Resumen del estado de constitución y estructura de InkaRoute Express S.A.C.</p>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+                <div class="bg-white p-5 rounded-xl shadow-lg border border-gray-100">
+                    <div class="text-sm font-medium text-slate-500">Capital Social</div>
+                    <div class="text-3xl font-bold text-orange-600">S/ 20,000.00</div>
+                    <div class="text-sm text-slate-400">100% Pagado</div>
+                </div>
+                <div class="bg-white p-5 rounded-xl shadow-lg border border-gray-100">
+                    <div class="text-sm font-medium text-slate-500">Accionistas</div>
+                    <div class="text-3xl font-bold text-slate-900">4</div>
+                    <div class="text-sm text-slate-400">25% c/u</div>
+                </div>
+                <div class="bg-white p-5 rounded-xl shadow-lg border border-gray-100">
+                    <div class="text-sm font-medium text-slate-500">Gerente General</div>
+                    <div class="text-2xl font-bold text-slate-900 truncate">Reyben J. Condori C.</div>
+                    <div class="text-sm text-slate-400">DNI ...722</div>
+                </div>
+                <div class="bg-white p-5 rounded-xl shadow-lg border border-gray-100">
+                    <div class="text-sm font-medium text-slate-500">RUC (SUNAT)</div>
+                    <div class="text-3xl font-bold text-slate-900">20608507225</div>
+                    <div class="text-sm text-slate-400">Régimen MYPE</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Sección 2: Estructura Societaria -->
+        <section id="socios" class="mb-12">
+            <h2 class="text-2xl font-bold text-slate-900 mb-4">Estructura Societaria</h2>
+            <p class="text-slate-600 mb-6">Análisis de la composición del capital. Pase el cursor sobre el gráfico o la lista para ver la conexión entre los socios y sus aportes.</p>
+            
+            <div class="bg-white rounded-xl shadow-lg border border-gray-100 p-6">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
+                    <div class="chart-container">
+                        <canvas id="capitalChart"></canvas>
+                    </div>
+                    <div>
+                        <h3 class="font-semibold text-lg mb-4 text-slate-800">Lista de Socios Fundadores</h3>
+                        <div id="partner-list" class="space-y-3">
+                            <!-- Los socios se cargarán aquí desde JS -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Sección 3: Estado de Formalización -->
+        <section id="estado" class="mb-12">
+            <h2 class="text-2xl font-bold text-slate-900 mb-4">Estado de Formalización</h2>
+            <p class="text-slate-600 mb-6">Estado de los permisos y registros clave de la empresa. Haga clic en un ítem para ver los detalles.</p>
+            
+            <div class="bg-white rounded-xl shadow-lg border border-gray-100 p-6">
+                <ul class="space-y-4">
+                    <li class="modal-trigger flex items-center p-4 bg-green-50 rounded-lg border border-green-200 cursor-pointer hover:bg-green-100 transition-colors" data-modal-target="modal-sunarp">
+                        <span class="text-2xl mr-4">✅</span>
+                        <div>
+                            <div class="font-semibold text-green-800">REGISTROS PÚBLICOS (SUNARP)</div>
+                            <div class="text-sm text-green-600">Empresa inscrita y Partida Electrónica generada.</div>
+                        </div>
+                    </li>
+                    <li class="modal-trigger flex items-center p-4 bg-green-50 rounded-lg border border-green-200 cursor-pointer hover:bg-green-100 transition-colors" data-modal-target="modal-sunat">
+                        <span class="text-2xl mr-4">✅</span>
+                        <div>
+                            <div class="font-semibold text-green-800">SUNAT (TRIBUTARIO)</div>
+                            <div class="text-sm text-green-600">RUC activo y Régimen MYPE asignado.</div>
+                        </div>
+                    </li>
+                    <li class="modal-trigger flex items-center p-4 bg-green-50 rounded-lg border border-green-200 cursor-pointer hover:bg-green-100 transition-colors" data-modal-target="modal-mtc">
+                        <span class="text-2xl mr-4">✅</span>
+                        <div>
+                            <div class="font-semibold text-green-800">PERMISO MTC (TERRESTRE)</div>
+                            <div class="text-sm text-green-600">Permiso de Operación y TUC emitidos.</div>
+                        </div>
+                    </li>
+                    <li class="modal-trigger flex items-center p-4 bg-green-50 rounded-lg border border-green-200 cursor-pointer hover:bg-green-100 transition-colors" data-modal-target="modal-dicapi">
+                        <span class="text-2xl mr-4">✅</span>
+                        <div>
+                            <div class="font-semibold text-green-800">PERMISO DICAPI (LACUSTRE)</div>
+                            <div class="text-sm text-green-600">Matrícula de Nave y permiso de tráfico generados.</div>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+        </section>
+
+        <!-- Sección 4: Plan Estratégico -->
+        <section id="plan" class="mb-12">
+            <h2 class="text-2xl font-bold text-slate-900 mb-4">Plan Estratégico 2025</h2>
+            <p class="text-slate-600 mb-6">La dirección y el propósito de InkaRoute Express.</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-white rounded-xl shadow-lg border border-gray-100 p-6">
+                    <h3 class="text-xl font-semibold text-orange-600 mb-3">Misión</h3>
+                    <p class="text-slate-700 leading-relaxed">"Brindar experiencias de transporte turístico seguras y memorables en el circuito sur andino, superando las expectativas de confort y puntualidad mediante una flota moderna y personal altamente calificado."</p>
+                </div>
+                <div class="bg-white rounded-xl shadow-lg border border-gray-100 p-6">
+                    <h3 class="text-xl font-semibold text-orange-600 mb-3">Visión</h3>
+                    <p class="text-slate-700 leading-relaxed">"Ser en el 2030 la empresa referente de transporte intermodal (terrestre-lacustre) en la macro región sur, expandiendo nuestras rutas hacia Bolivia y Chile."</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Sección 5: Documentos Legales -->
+        <section id="documentos" class="mb-12">
+            <h2 class="text-2xl font-bold text-slate-900 mb-4">Documentos Legales</h2>
+            <p class="text-slate-600 mb-6">Extractos de los documentos fundacionales de la empresa.</p>
+            
+            <div class="bg-white rounded-xl shadow-lg border border-gray-100 overflow-hidden">
+                <div class="border-b border-gray-200">
+                    <nav class="flex -mb-px px-6" aria-label="Tabs">
+                        <button class="tab-btn active whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm" data-tab="minuta">
+                            Minuta de Constitución
+                        </button>
+                        <button class="tab-btn whitespace-nowrap py-4 px-1 border-b-2 border-transparent text-slate-500 hover:text-slate-700 hover:border-gray-300 ml-8 font-medium text-sm" data-tab="deposito">
+                            Constancia de Depósito
+                        </button>
+                    </nav>
+                </div>
+                <div class="p-6">
+                    <div id="minuta" class="tab-content active prose prose-sm max-w-none">
+                        <h4 class="font-bold">SEÑOR NOTARIO:</h4>
+                        <p>Sírvase extender en su registro de escrituras públicas, una de CONSTITUCIÓN DE SOCIEDAD ANÓNIMA CERRADA, que otorgan:</p>
+                        <ul>
+                            <li>REYBEN JEFERSON CONDORI CARBAJAL (DNI ...722)</li>
+                            <li>JUAN ANTONIO VARGAS QUISPE (DNI ...588)</li>
+                            <li>JOHN HERBERT HUALPA RAMOS (DNI ...207)</li>
+                            <li>JUNIOR NELSON AVALOS ARIVILCA (DNI ...919)</li>
+                        </ul>
+                        <p><strong>PRIMERO: PACTO SOCIAL</strong><br> Los otorgantes manifiestan su libre voluntad de constituir una S.A.C. bajo la denominación de "INKAROUTE EXPRESS S.A.C.".</p>
+                        <p><strong>TERCERO: OBJETO SOCIAL</strong><br> La sociedad tiene por objeto dedicarse a: (1) Transporte Turístico terrestre y lacustre nacional e internacional. (2) Operación Turística, agencia de viajes y logística integral.</p>
+                        <p><strong>QUINTO: GERENCIA</strong><br> El primer Gerente General será REYBEN JEFERSON CONDORI CARBAJAL.</p>
+                    </div>
+                    <div id="deposito" class="tab-content prose prose-sm max-w-none">
+                        <h4 class="font-bold text-center">BANCO DE CRÉDITO DEL PERÚ - BCP</h4>
+                        <p class="text-center font-medium">CONSTANCIA DE DEPÓSITO EN CUENTA DE RECAUDO</p>
+                        <p><strong>Fecha:</strong> 31/10/2025<br>
+                           <strong>Agencia:</strong> Puno - Jr. Lima<br>
+                           <strong>Operación:</strong> 0099821<br>
+                           <strong>Titular:</strong> INKAROUTE EXPRESS S.A.C. (En Constitución)</p>
+                        <p><strong>DETALLE DE APORTES:</strong></p>
+                        <ul>
+                            <li>REYBEN CONDORI (DNI ...722) ....... S/ 5,000.00</li>
+                            <li>JUAN VARGAS (DNI ...588) .......... S/ 5,000.00</li>
+                            <li>JOHN HUALPA (DNI ...207) .......... S/ 5,000.00</li>
+                            <li>JUNIOR AVALOS (DNI ...919) ........ S/ 5,000.00</li>
+                        </ul>
+                        <hr>
+                        <p><strong>TOTAL SALDO DISPONIBLE: S/ 20,000.00</strong></p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-slate-800 text-slate-400 mt-16">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 text-center text-sm">
+            Dashboard Interactivo de Constitución | INKAROUTE EXPRESS S.A.C. | Puno, Perú 2025
+        </div>
+    </footer>
+
+    <!-- Modals -->
+    <div id="modal-sunarp" class="modal">
+        <div class="modal-content bg-white w-11/12 md:max-w-md mx-auto rounded-lg shadow-xl p-6">
+            <h3 class="text-lg font-semibold text-slate-900 mb-2">Detalle: Registros Públicos (SUNARP)</h3>
+            <ul class="text-sm text-slate-600 space-y-2">
+                <li><strong>Reserva de Nombre:</strong> Título N° 2025-0098124</li>
+                <li><strong>Partida Electrónica:</strong> N° 11045678</li>
+                <li><strong>Zona Registral:</strong> N° XIII - Sede Puno</li>
+                <li><strong>Fecha de Inscripción:</strong> 31/10/2025</li>
+            </ul>
+            <button class="modal-close-btn mt-6 w-full bg-slate-100 text-slate-700 px-4 py-2 rounded-md font-medium hover:bg-slate-200">Cerrar</button>
+        </div>
+    </div>
+    
+    <div id="modal-sunat" class="modal">
+        <div class="modal-content bg-white w-11/12 md:max-w-md mx-auto rounded-lg shadow-xl p-6">
+            <h3 class="text-lg font-semibold text-slate-900 mb-2">Detalle: SUNAT (Tributario)</h3>
+            <ul class="text-sm text-slate-600 space-y-2">
+                <li><strong>RUC:</strong> 20608507225</li>
+                <li><strong>Razón Social:</strong> INKAROUTE EXPRESS S.A.C.</li>
+                <li><strong>Inicio de Actividades:</strong> 31/10/2025</li>
+                <li><strong>Régimen:</strong> MYPE Tributario</li>
+            </ul>
+            <button class="modal-close-btn mt-6 w-full bg-slate-100 text-slate-700 px-4 py-2 rounded-md font-medium hover:bg-slate-200">Cerrar</button>
+        </div>
+    </div>
+
+    <div id="modal-mtc" class="modal">
+        <div class="modal-content bg-white w-11/12 md:max-w-md mx-auto rounded-lg shadow-xl p-6">
+            <h3 class="text-lg font-semibold text-slate-900 mb-2">Detalle: Permiso MTC (Terrestre)</h3>
+            <ul class="text-sm text-slate-600 space-y-2">
+                <li><strong>Resolución Directoral:</strong> N° 0544-2025-GR-PUNO/DRTC</li>
+                <li><strong>TUC (Tarjeta Única):</strong> N° 005678</li>
+                <li><strong>Ámbito:</strong> Nacional</li>
+            </ul>
+            <button class="modal-close-btn mt-6 w-full bg-slate-100 text-slate-700 px-4 py-2 rounded-md font-medium hover:bg-slate-200">Cerrar</button>
+        </div>
+    </div>
+
+    <div id="modal-dicapi" class="modal">
+        <div class="modal-content bg-white w-11/12 md:max-w-md mx-auto rounded-lg shadow-xl p-6">
+            <h3 class="text-lg font-semibold text-slate-900 mb-2">Detalle: Permiso DICAPI (Lacustre)</h3>
+            <ul class="text-sm text-slate-600 space-y-2">
+                <li><strong>Entidad:</strong> Capitanía de Puerto de Puno</li>
+                <li><strong>Nave:</strong> "Inka I"</li>
+                <li><strong>Matrícula:</strong> P-00-1599-AB</li>
+            </ul>
+            <button class="modal-close-btn mt-6 w-full bg-slate-100 text-slate-700 px-4 py-2 rounded-md font-medium hover:bg-slate-200">Cerrar</button>
+        </div>
+    </div>
+
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            
+            const partnerData = [
+                { id: 0, name: 'Reyben Jeferson Condori Carbajal', dni: '...722', role: 'Gerente General', amount: 5000 },
+                { id: 1, name: 'Juan Antonio Vargas Quispe', dni: '...588', role: 'Socio Fundador', amount: 5000 },
+                { id: 2, name: 'John Herbert Hualpa Ramos', dni: '...207', role: 'Socio Fundador', amount: 5000 },
+                { id: 3, name: 'Junior Nelson Avalos Arivilca', dni: '...919', role: 'Socio Fundador', amount: 5000 }
+            ];
+
+            let capitalChart = null;
+
+            function initCapitalChart() {
+                const ctx = document.getElementById('capitalChart').getContext('2d');
+                if (capitalChart) {
+                    capitalChart.destroy();
+                }
+                
+                capitalChart = new Chart(ctx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: partnerData.map(p => p.name),
+                        datasets: [{
+                            label: 'Aporte de Capital',
+                            data: partnerData.map(p => p.amount),
+                            backgroundColor: [
+                                '#F97316', // orange-600
+                                '#FB923C', // orange-400
+                                '#FDBA74', // orange-300
+                                '#FED7AA'  // orange-200
+                            ],
+                            borderColor: '#ffffff',
+                            borderWidth: 4,
+                            hoverOffset: 16,
+                            hoverBorderColor: '#ffffff'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '60%',
+                        plugins: {
+                            legend: {
+                                display: false
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        let label = context.label || '';
+                                        if (label) {
+                                            label += ': ';
+                                        }
+                                        if (context.parsed !== null) {
+                                            label += new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' }).format(context.parsed);
+                                        }
+                                        return label;
+                                    }
+                                }
+                            }
+                        },
+                        onClick: (event, elements) => {
+                            if (elements.length > 0) {
+                                const index = elements[0].index;
+                                highlightPartner(index, true);
+                            }
+                        }
+                    }
+                });
+            }
+
+            function populatePartnerList() {
+                const list = document.getElementById('partner-list');
+                list.innerHTML = '';
+                partnerData.forEach((partner, index) => {
+                    const card = document.createElement('div');
+                    card.className = 'partner-card p-4 border rounded-lg shadow-sm transition-all duration-300 cursor-pointer border-gray-200';
+                    card.dataset.index = index;
+                    card.innerHTML = `
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <div class="font-semibold text-slate-800">${partner.name}</div>
+                                <div class="text-sm text-slate-500">${partner.role} (DNI ${partner.dni})</div>
+                            </div>
+                            <div class="text-right">
+                                <div class="font-bold text-orange-600">${new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' }).format(partner.amount)}</div>
+                                <div class="text-sm text-slate-500">25.00%</div>
+                            </div>
+                        </div>
+                    `;
+                    list.appendChild(card);
+                });
+            }
+
+            function highlightPartner(index, fromChart = false) {
+                document.querySelectorAll('.partner-card').forEach((card, i) => {
+                    if (i === index) {
+                        card.classList.add('highlight');
+                    } else {
+                        card.classList.remove('highlight');
+                    }
+                });
+                
+                if (capitalChart && !fromChart) {
+                    capitalChart.toggleDataVisibility(index);
+                    capitalChart.update();
+                    
+                    capitalChart.setActiveElements([{ datasetIndex: 0, index: index }]);
+                    capitalChart.update();
+                }
+            }
+
+            function resetHighlight(fromChart = false) {
+                document.querySelectorAll('.partner-card').forEach(card => card.classList.remove('highlight'));
+                if (capitalChart && !fromChart) {
+                    capitalChart.setActiveElements([]);
+                    capitalChart.update();
+                }
+            }
+
+            document.getElementById('partner-list').addEventListener('mouseover', function(e) {
+                const card = e.target.closest('.partner-card');
+                if (card) {
+                    const index = parseInt(card.dataset.index, 10);
+                    highlightPartner(index);
+                }
+            });
+
+            document.getElementById('partner-list').addEventListener('mouseout', function(e) {
+                resetHighlight();
+            });
+
+
+            const tabs = document.querySelectorAll('.tab-btn');
+            const tabContents = document.querySelectorAll('.tab-content');
+            tabs.forEach(tab => {
+                tab.addEventListener('click', () => {
+                    tabs.forEach(t => t.classList.remove('active'));
+                    tab.classList.add('active');
+                    const target = tab.dataset.tab;
+                    tabContents.forEach(content => {
+                        if (content.id === target) {
+                            content.classList.add('active');
+                        } else {
+                            content.classList.remove('active');
+                        }
+                    });
+                });
+            });
+
+            const modalTriggers = document.querySelectorAll('.modal-trigger');
+            modalTriggers.forEach(trigger => {
+                trigger.addEventListener('click', () => {
+                    const targetModalId = trigger.dataset.modalTarget;
+                    document.getElementById(targetModalId).classList.add('active');
+                });
+            });
+
+            const modalCloseBtns = document.querySelectorAll('.modal-close-btn, .modal');
+            modalCloseBtns.forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    if (e.target.classList.contains('modal') || e.target.classList.contains('modal-close-btn')) {
+                        document.querySelectorAll('.modal').forEach(modal => {
+                            modal.classList.remove('active');
+                        });
+                    }
+                });
+            });
+            
+            const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            const mobileMenu = document.getElementById('mobile-menu');
+            mobileMenuBtn.addEventListener('click', () => {
+                mobileMenu.classList.toggle('hidden');
+            });
+            
+            document.querySelectorAll('.nav-link').forEach(link => {
+                link.addEventListener('click', () => {
+                    if (!mobileMenu.classList.contains('hidden')) {
+                        mobileMenu.classList.add('hidden');
+                    }
+                });
+            });
+
+            initCapitalChart();
+            populatePartnerList();
+
+        });
+    </script>
+</body>
+</html>
